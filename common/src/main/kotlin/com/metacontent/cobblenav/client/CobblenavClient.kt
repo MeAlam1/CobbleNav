@@ -2,25 +2,33 @@ package com.metacontent.cobblenav.client
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.cobblemon.mod.common.platform.events.PlatformEvents
+import com.metacontent.cobblenav.ClientBridge
 import com.metacontent.cobblenav.api.generalresources.CloudRepository
 import com.metacontent.cobblenav.api.generalresources.ColorRepository
 import com.metacontent.cobblenav.api.platform.BiomePlatformRenderDataRepository
 import com.metacontent.cobblenav.api.platform.DimensionPlateRepository
 import com.metacontent.cobblenav.client.gui.PokenavSignalManager
 import com.metacontent.cobblenav.client.gui.PokenavSignalManager.POKEMON_APPEARED_SIGNAL
+import com.metacontent.cobblenav.client.gui.pokefinder.OverlayPositionScreen
 import com.metacontent.cobblenav.client.gui.pokefinder.PokefinderOverlay
+import com.metacontent.cobblenav.client.gui.pokefinder.PokefinderScreen
 import com.metacontent.cobblenav.client.gui.pokefinder.TrackArrowOverlay
+import com.metacontent.cobblenav.client.gui.pokenav.FishingnavScreen
+import com.metacontent.cobblenav.client.gui.pokenav.PokenavScreen
 import com.metacontent.cobblenav.client.settings.ClientSettingsDataManager
 import com.metacontent.cobblenav.client.settings.PokefinderSettings
 import com.metacontent.cobblenav.client.settings.PokenavSettings
 import com.metacontent.cobblenav.config.ClientCobblenavConfig
 import com.metacontent.cobblenav.config.Config
+import com.metacontent.cobblenav.item.Fishingnav
 import com.metacontent.cobblenav.item.Pokefinder
+import com.metacontent.cobblenav.item.Pokenav
 import com.metacontent.cobblenav.storage.client.ClientSpawnDataCatalogue
 import net.minecraft.client.DeltaTracker
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.server.packs.resources.ResourceManager
+import net.minecraft.world.item.Item
 
 object CobblenavClient {
 	lateinit var implementation: ClientImplementation
@@ -36,6 +44,8 @@ object CobblenavClient {
 	fun init(implementation: ClientImplementation) {
 		config = Config.load(ClientCobblenavConfig::class.java)
 		this.implementation = implementation
+		ClientBridge.openPokefinderScreen = { Minecraft.getInstance().setScreen(PokefinderScreen()) }
+		ClientBridge.openOverlayEditor = { Minecraft.getInstance().let { it.setScreen(OverlayPositionScreen(it.screen)) } }
 		PlatformEvents.CLIENT_PLAYER_LOGIN.subscribe {
 			pokenavSettings =
 				settingsManager.load(PokenavSettings.NAME, PokenavSettings::class.java) as PokenavSettings
@@ -52,8 +62,21 @@ object CobblenavClient {
 		}
 
 		PlatformEvents.CLIENT_ENTITY_LOAD.subscribe { (entity, _) ->
-			if (entity !is PokemonEntity || pokefinderSettings?.test(entity) != true) return@subscribe
+			if (entity !is PokemonEntity) return@subscribe
+			val settings = pokefinderSettings ?: return@subscribe
+			if (!settings.hasActiveFilters() || !settings.test(entity)) return@subscribe
+			if (Minecraft.getInstance().player?.inventory?.contains { it.item is Pokefinder } != true) return@subscribe
 			PokenavSignalManager.add(POKEMON_APPEARED_SIGNAL.copy())
+		}
+	}
+
+	fun isOpened(item: Item): Boolean {
+		val screen = Minecraft.getInstance().screen ?: return false
+		return when (item) {
+			is Fishingnav -> screen is FishingnavScreen
+			is Pokefinder -> screen is PokefinderScreen
+			is Pokenav -> screen is PokenavScreen && screen !is FishingnavScreen
+			else -> false
 		}
 	}
 

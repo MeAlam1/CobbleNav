@@ -108,4 +108,13 @@ sealed class ConfigOption<V : Any>(
 			setter = setter,
 			baseValue = baseValue,
 		)
+
+	/** A button row in the config screen that runs [action] instead of holding a value. */
+	class ActionOption(name: String, val action: () -> Unit) :
+		ConfigOption<Unit>(
+			name = name,
+			getter = {},
+			setter = {},
+			baseValue = Unit,
+		)
 }

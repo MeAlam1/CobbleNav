@@ -4,6 +4,7 @@ import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.events.CobblemonEvents
 import com.cobblemon.mod.common.api.spawning.CobblemonSpawnPools
 import com.cobblemon.mod.common.api.spawning.SpawnCause
+import com.cobblemon.mod.common.api.spawning.SpawningZone
 import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail
 import com.cobblemon.mod.common.api.spawning.detail.SpawnDetail
 import com.cobblemon.mod.common.api.spawning.fishing.FishingSpawnCause
@@ -26,9 +27,12 @@ import com.metacontent.cobblenav.api.platform.BiomePlatforms
 import com.metacontent.cobblenav.event.CobblenavEvents
 import com.metacontent.cobblenav.properties.SpawnDetailIdPropertyType
 import com.metacontent.cobblenav.spawndata.collector.ConditionCollectors
+import com.metacontent.cobblenav.spawndata.resultdata.PokemonHerdSpawnResultData
+import com.metacontent.cobblenav.spawndata.resultdata.PokemonSpawnResultData
 import com.metacontent.cobblenav.spawndata.resultdata.SpawnResultData
 import com.metacontent.cobblenav.storage.SpawnDataCatalogue
 import com.metacontent.cobblenav.utils.WeightedBucket
+import com.metacontent.cobblenav.utils.extensions.RenderablePokemonCache
 import com.metacontent.cobblenav.utils.extensions.spawnCatalogue
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.ResourceLocation
@@ -37,6 +41,7 @@ import kotlin.math.ceil
 
 object SpawnDataHelper {
 	const val BASE_FISHING_POKEMON_CHANCE = 0.85f
+	private const val FIXED_AREA_POINT_TOLERANCE = 2.0
 
 	val spawnDetailIds = mutableSetOf<String>()
 	val spawnDetailIdBySpecies = mutableMapOf<String, MutableList<String>>()
@@ -53,19 +58,36 @@ object SpawnDataHelper {
 
 		if (!config.enableSpawning) return WeightedBucket(bucketName, 0f) to emptyList()
 
-		val spawner = player.spawner
-
 		val bucketWeights = Cobblemon.bestSpawner.config.worldBuckets
 		val bucket = bucketWeights.keys.firstOrNull { it == bucketName } ?: run {
 			CobbleNav.LOGGER.error("For some reason bucket is null")
 			return WeightedBucket(bucketName, 0f) to emptyList()
 		}
 
-		val cause = SpawnCause(spawner, player)
+		val spawner = player.spawner
+		val (zone, spawnablePositions) = playerSpawnArea(player)
+		val spawnProbabilities = spawner.selector.getProbabilities(spawner, bucket, spawnablePositions)
+
+		val spawnDataList = spawnProbabilities.mapNotNull { (detail, spawnChance) ->
+			val fittingPositions = spawnablePositions.asSequence().filter { detail.isSatisfiedBy(it) }
+			collect(detail, fittingPositions, player)?.let { CheckedSpawnData(it, spawnChance) }
+		}
+
+		val weightedBucket = calculateWeightedBuckets(
+			bucketWeights,
+			spawner.influences + zone.unconditionalInfluences,
+		).first { it.name == bucketName }
+
+		return weightedBucket to spawnDataList
+	}
+
+	private fun playerSpawnArea(player: ServerPlayer): Pair<SpawningZone, List<SpawnablePosition>> {
+		val config = Cobblemon.config
+		val spawner = player.spawner
 		val zone = Cobblemon.spawningZoneGenerator.generate(
 			spawner = spawner,
 			input = SpawningZoneInput(
-				cause,
+				SpawnCause(spawner, player),
 				player.serverLevel(),
 				ceil(player.x - config.spawningZoneDiameter / 2f).toInt(),
 				ceil(player.y - config.spawningZoneHeight / 2f).toInt(),
@@ -80,19 +102,32 @@ object SpawnDataHelper {
 			spawnablePositionCalculators = SpawnablePositionCalculator.prioritizedAreaCalculators,
 			zone = zone,
 		)
-		val spawnProbabilities = spawner.selector.getProbabilities(spawner, bucket, spawnablePositions)
+		return zone to spawnablePositions
+	}
 
-		val spawnDataList = spawnProbabilities.mapNotNull { (detail, spawnChance) ->
-			val fittingPositions = spawnablePositions.filter { detail.isSatisfiedBy(it) }
-			collect(detail, fittingPositions, player)?.let { CheckedSpawnData(it, spawnChance) }
+	/** Species that can spawn around [player], each mapped to the spawn buckets it can spawn in. */
+	fun nearbySpecies(player: ServerPlayer): Map<ResourceLocation, Set<String>> {
+		if (!Cobblemon.config.enableSpawning) return emptyMap()
+		val spawner = player.spawner
+		val (_, spawnablePositions) = playerSpawnArea(player)
+		val result = mutableMapOf<ResourceLocation, MutableSet<String>>()
+		Cobblemon.bestSpawner.config.worldBuckets.keys.forEach { bucket ->
+			spawner.selector.getProbabilities(spawner, bucket, spawnablePositions).keys.forEach { detail ->
+				val species = when (val data = SpawnResultData.fromDetail(detail, player)) {
+					is PokemonSpawnResultData -> listOf(data.pokemon.species.resourceIdentifier)
+
+					is PokemonHerdSpawnResultData -> if (data.isUnknown() && CobbleNav.config.hideUnknownPokemon) {
+						emptyList()
+					} else {
+						data.allPokemon.keys.map { it.species.resourceIdentifier }
+					}
+
+					else -> emptyList()
+				}
+				species.forEach { result.getOrPut(it, ::mutableSetOf) += bucket }
+			}
 		}
-
-		val weightedBucket = calculateWeightedBuckets(
-			bucketWeights,
-			spawner.influences + zone.unconditionalInfluences,
-		).first { it.name == bucketName }
-
-		return weightedBucket to spawnDataList
+		return result
 	}
 
 	fun checkFishingSpawns(player: ServerPlayer): Map<String, List<CheckedSpawnData>> {
@@ -140,7 +175,7 @@ object SpawnDataHelper {
 		return bucketWeights.keys.associate { bucket ->
 			bucket to spawner.selector.getProbabilities(spawner, bucket, spawnablePositions)
 				.mapNotNull { (detail, chance) ->
-					collect(detail, emptyList(), player)?.let {
+					collect(detail, emptySequence(), player)?.let {
 						CheckedSpawnData(it, chance * pokemonChance * (weightedBuckets[bucket] ?: 1f))
 					}
 				}
@@ -148,7 +183,11 @@ object SpawnDataHelper {
 	}
 
 	fun checkFixedAreaSpawns(areaPoint: BlockPos, player: ServerPlayer, bucketName: String): Pair<WeightedBucket, List<CheckedSpawnData>> {
-		val spawner = player.serverLevel().getBlockEntity(areaPoint)?.let {
+		val level = player.serverLevel()
+		if (!player.canInteractWithBlock(areaPoint, FIXED_AREA_POINT_TOLERANCE) || !level.isLoaded(areaPoint)) {
+			return WeightedBucket(bucketName, 0f) to emptyList()
+		}
+		val spawner = level.getBlockEntity(areaPoint)?.let {
 			(it as? PokeSnackBlockEntity)?.spawner
 		} ?: return WeightedBucket(bucketName, 0f) to emptyList()
 
@@ -172,7 +211,7 @@ object SpawnDataHelper {
 		val spawnProbabilities = spawner.selector.getProbabilities(spawner, bucket, spawnablePositions)
 
 		val spawnDataList = spawnProbabilities.mapNotNull { (detail, spawnChance) ->
-			val fittingPositions = spawnablePositions.filter { detail.isSatisfiedBy(it) }
+			val fittingPositions = spawnablePositions.asSequence().filter { detail.isSatisfiedBy(it) }
 			collect(detail, fittingPositions, player)?.let { CheckedSpawnData(it, spawnChance) }
 		}
 
@@ -184,7 +223,7 @@ object SpawnDataHelper {
 		return weightedBucket to spawnDataList
 	}
 
-	fun collect(detail: SpawnDetail, fittingPositions: List<SpawnablePosition>, player: ServerPlayer): SpawnData? {
+	fun collect(detail: SpawnDetail, fittingPositions: Sequence<SpawnablePosition>, player: ServerPlayer): SpawnData? {
 		val result = SpawnResultData.fromDetail(detail, player) ?: return null
 
 		val conditions = mutableListOf<ConditionData>()
@@ -224,6 +263,7 @@ object SpawnDataHelper {
 	}
 
 	fun reloadSpawnDetails() {
+		RenderablePokemonCache.clear()
 		spawnDetailIds.clear()
 		spawnDetailIdBySpecies.clear()
 		CobblemonSpawnPools.WORLD_SPAWN_POOL.forEach { detail ->

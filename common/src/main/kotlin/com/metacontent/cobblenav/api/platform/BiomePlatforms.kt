@@ -9,6 +9,7 @@ import com.cobblemon.mod.common.api.spawning.condition.SpawningCondition
 import com.cobblemon.mod.common.api.spawning.position.SpawnablePosition
 import com.cobblemon.mod.common.api.spawning.position.SpawnablePositionType
 import com.cobblemon.mod.common.util.adapters.*
+import com.cobblemon.mod.common.util.server
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
@@ -42,12 +43,13 @@ object BiomePlatforms : JsonDataRegistry<BiomePlatform> {
 	override fun reload(data: Map<ResourceLocation, BiomePlatform>) {
 		platforms.clear()
 		platforms.addAll(data.values)
+		server()?.let { onServerStarted(it) }
 		observable.emit(this)
 		CobbleNav.LOGGER.info("Loaded {} biome platforms", platforms.size)
 	}
 
-	fun firstFitting(spawnablePositions: List<SpawnablePosition>): ResourceLocation? {
-		spawnablePositions.forEachIndexed { index, spawnablePosition ->
+	fun firstFitting(spawnablePositions: Sequence<SpawnablePosition>): ResourceLocation? {
+		spawnablePositions.forEach { spawnablePosition ->
 			val biomeId = spawnablePosition.biomeHolder.unwrapKey().map { it.location() }.orElse(null)
 			groupedPlatforms[biomeId]?.firstOrNull { it.fits(spawnablePosition) }?.id?.let {
 				return it

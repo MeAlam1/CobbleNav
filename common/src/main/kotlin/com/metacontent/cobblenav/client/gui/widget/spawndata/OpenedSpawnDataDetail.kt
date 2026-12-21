@@ -1,10 +1,14 @@
 package com.metacontent.cobblenav.client.gui.widget.spawndata
 
 import com.cobblemon.mod.common.client.render.drawScaledTextJustifiedRight
+import com.metacontent.cobblenav.client.CobblenavClient
 import com.metacontent.cobblenav.client.gui.widget.button.IconButton
 import com.metacontent.cobblenav.client.gui.widget.layout.TableView
 import com.metacontent.cobblenav.client.gui.widget.layout.scrollable.ScrollableView
 import com.metacontent.cobblenav.client.gui.widget.stateful.WidgetState
+import com.metacontent.cobblenav.client.settings.pokefinder.filter.PokemonPropertiesFilter
+import com.metacontent.cobblenav.client.settings.pokefinder.filter.RadarFilter
+import com.metacontent.cobblenav.spawndata.resultdata.PokemonSpawnResultData
 import com.metacontent.cobblenav.utils.I18nUtil.label
 import com.metacontent.cobblenav.utils.extensions.gui
 import com.metacontent.cobblenav.utils.extensions.pushAndPop
@@ -30,6 +34,9 @@ class OpenedSpawnDataDetail(statefulWidget: SpawnDataDetailWidget, x: Int, y: In
 		const val BUTTON_HEIGHT: Int = 23
 		val NEXT = gui("button/next_button_big")
 		val PREV = gui("button/prev_button_big")
+		val POKEFINDER = gui("button/pokefinder_button")
+		const val POKEFINDER_WIDTH = 15
+		const val POKEFINDER_HEIGHT = 16
 	}
 
 	private val tableView =
@@ -69,6 +76,34 @@ class OpenedSpawnDataDetail(statefulWidget: SpawnDataDetailWidget, x: Int, y: In
 			texture = NEXT,
 		).also { addWidget(it) }
 
+	private val pokefinderButton =
+		IconButton(
+			pX = x + 5,
+			pY = y + 5,
+			pWidth = POKEFINDER_WIDTH,
+			pHeight = POKEFINDER_HEIGHT,
+			action = {
+				val properties = selectedProperties() ?: return@IconButton
+				val settings = CobblenavClient.pokefinderSettings ?: return@IconButton
+				val replace = CobblenavClient.config.pokenavButtonReplacesFilters
+				if (replace) settings.clearFilters()
+				settings.addFilter(PokemonPropertiesFilter().apply { update(properties) })
+				statefulWidget.pokenavScreen.notifications.add(label(if (replace) "notification.pokefinder_replaced" else "notification.pokefinder_updated"))
+			},
+			texture = POKEFINDER,
+		).also { addWidget(it) }
+
+	/** The exact spawn properties (species, form, aspects...) of the shown spawn, or null if it is not a single Pokémon. */
+	private fun selectedProperties(): String? =
+		(statefulWidget.displayer.selectedData?.result as? PokemonSpawnResultData)?.originalProperties?.asString()?.takeIf { it.isNotBlank() }
+
+	/** True when pressing the button would change nothing: in replace mode only if this is the sole active filter. */
+	private fun alreadyTracked(properties: String): Boolean {
+		val active = CobblenavClient.pokefinderSettings?.getFilters()?.filter { it.isActive() }.orEmpty()
+		val isThis = { filter: RadarFilter -> filter is PokemonPropertiesFilter && filter.asString() == properties }
+		return if (CobblenavClient.config.pokenavButtonReplacesFilters) active.size == 1 && isThis(active[0]) else active.any(isThis)
+	}
+
 	init {
 		addWidget(statefulWidget.closeButton)
 		statefulWidget.displayer.selectedData?.let { data ->
@@ -85,6 +120,7 @@ class OpenedSpawnDataDetail(statefulWidget: SpawnDataDetailWidget, x: Int, y: In
 			removeWidget(scrollableView)
 			removeWidget(prevButton)
 			removeWidget(nextButton)
+			removeWidget(pokefinderButton)
 			statefulWidget.changeState(ClosedSpawnDataDetail(statefulWidget, x, y))
 		}
 
@@ -125,6 +161,9 @@ class OpenedSpawnDataDetail(statefulWidget: SpawnDataDetailWidget, x: Int, y: In
 			scrollableView.render(guiGraphics, i, j, f)
 			prevButton.render(guiGraphics, i, j, f)
 			nextButton.render(guiGraphics, i, j, f)
+			val properties = selectedProperties()
+			pokefinderButton.disabled = CobblenavClient.pokefinderSettings == null || properties == null || alreadyTracked(properties)
+			pokefinderButton.render(guiGraphics, i, j, f)
 		}
 	}
 

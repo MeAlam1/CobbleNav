@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup
 import net.fabricmc.fabric.api.loot.v3.LootTableEvents
 import net.fabricmc.fabric.api.`object`.builder.v1.trade.TradeOfferHelper
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.commands.synchronization.ArgumentTypeInfo
 import net.minecraft.core.Registry.register
 import net.minecraft.core.registries.BuiltInRegistries
@@ -20,6 +21,9 @@ class CobbleNavFabric :
 	ModInitializer,
 	CobbleNavImplementation {
 	override val networkManager = CobblenavFabricNetworkManager
+	override val modVersion: String by lazy {
+		FabricLoader.getInstance().getModContainer(CobbleNav.MOD_ID).map { it.metadata.version.friendlyString }.orElse("unknown")
+	}
 
 	override fun onInitialize() {
 		CobbleNav.init(this)
