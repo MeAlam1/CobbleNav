@@ -18,6 +18,7 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.item.CreativeModeTab
 import net.minecraft.world.item.ItemStack
 import net.neoforged.api.distmarker.Dist
+import net.neoforged.fml.ModList
 import net.neoforged.fml.common.Mod
 import net.neoforged.fml.loading.FMLEnvironment
 import net.neoforged.neoforge.common.NeoForge
@@ -33,6 +34,9 @@ import kotlin.reflect.KClass
 class CobbleNavNeoForge : CobbleNavImplementation {
 	private val commandArgumentTypes = DeferredRegister.create(Registries.COMMAND_ARGUMENT_TYPE, CobbleNav.MOD_ID)
 	override val networkManager = CobblenavNeoForgeNetworkManager
+	override val modVersion: String by lazy {
+		ModList.get().getModContainerById(CobbleNav.MOD_ID).map { it.modInfo.version.toString() }.orElse("unknown")
+	}
 
 	init {
 		with(MOD_BUS) {
