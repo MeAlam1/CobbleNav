@@ -4,6 +4,7 @@ import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.events.CobblemonEvents
 import com.cobblemon.mod.common.api.spawning.CobblemonSpawnPools
 import com.cobblemon.mod.common.api.spawning.SpawnCause
+import com.cobblemon.mod.common.api.spawning.SpawningZone
 import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail
 import com.cobblemon.mod.common.api.spawning.detail.SpawnDetail
 import com.cobblemon.mod.common.api.spawning.fishing.FishingSpawnCause
@@ -26,6 +27,8 @@ import com.metacontent.cobblenav.api.platform.BiomePlatforms
 import com.metacontent.cobblenav.event.CobblenavEvents
 import com.metacontent.cobblenav.properties.SpawnDetailIdPropertyType
 import com.metacontent.cobblenav.spawndata.collector.ConditionCollectors
+import com.metacontent.cobblenav.spawndata.resultdata.PokemonHerdSpawnResultData
+import com.metacontent.cobblenav.spawndata.resultdata.PokemonSpawnResultData
 import com.metacontent.cobblenav.spawndata.resultdata.SpawnResultData
 import com.metacontent.cobblenav.storage.SpawnDataCatalogue
 import com.metacontent.cobblenav.utils.WeightedBucket
@@ -55,19 +58,36 @@ object SpawnDataHelper {
 
 		if (!config.enableSpawning) return WeightedBucket(bucketName, 0f) to emptyList()
 
-		val spawner = player.spawner
-
 		val bucketWeights = Cobblemon.bestSpawner.config.worldBuckets
 		val bucket = bucketWeights.keys.firstOrNull { it == bucketName } ?: run {
 			CobbleNav.LOGGER.error("For some reason bucket is null")
 			return WeightedBucket(bucketName, 0f) to emptyList()
 		}
 
-		val cause = SpawnCause(spawner, player)
+		val spawner = player.spawner
+		val (zone, spawnablePositions) = playerSpawnArea(player)
+		val spawnProbabilities = spawner.selector.getProbabilities(spawner, bucket, spawnablePositions)
+
+		val spawnDataList = spawnProbabilities.mapNotNull { (detail, spawnChance) ->
+			val fittingPositions = spawnablePositions.asSequence().filter { detail.isSatisfiedBy(it) }
+			collect(detail, fittingPositions, player)?.let { CheckedSpawnData(it, spawnChance) }
+		}
+
+		val weightedBucket = calculateWeightedBuckets(
+			bucketWeights,
+			spawner.influences + zone.unconditionalInfluences,
+		).first { it.name == bucketName }
+
+		return weightedBucket to spawnDataList
+	}
+
+	private fun playerSpawnArea(player: ServerPlayer): Pair<SpawningZone, List<SpawnablePosition>> {
+		val config = Cobblemon.config
+		val spawner = player.spawner
 		val zone = Cobblemon.spawningZoneGenerator.generate(
 			spawner = spawner,
 			input = SpawningZoneInput(
-				cause,
+				SpawnCause(spawner, player),
 				player.serverLevel(),
 				ceil(player.x - config.spawningZoneDiameter / 2f).toInt(),
 				ceil(player.y - config.spawningZoneHeight / 2f).toInt(),
@@ -82,19 +102,32 @@ object SpawnDataHelper {
 			spawnablePositionCalculators = SpawnablePositionCalculator.prioritizedAreaCalculators,
 			zone = zone,
 		)
-		val spawnProbabilities = spawner.selector.getProbabilities(spawner, bucket, spawnablePositions)
+		return zone to spawnablePositions
+	}
 
-		val spawnDataList = spawnProbabilities.mapNotNull { (detail, spawnChance) ->
-			val fittingPositions = spawnablePositions.asSequence().filter { detail.isSatisfiedBy(it) }
-			collect(detail, fittingPositions, player)?.let { CheckedSpawnData(it, spawnChance) }
+	/** Species that can spawn around [player], each mapped to the spawn buckets it can spawn in. */
+	fun nearbySpecies(player: ServerPlayer): Map<ResourceLocation, Set<String>> {
+		if (!Cobblemon.config.enableSpawning) return emptyMap()
+		val spawner = player.spawner
+		val (_, spawnablePositions) = playerSpawnArea(player)
+		val result = mutableMapOf<ResourceLocation, MutableSet<String>>()
+		Cobblemon.bestSpawner.config.worldBuckets.keys.forEach { bucket ->
+			spawner.selector.getProbabilities(spawner, bucket, spawnablePositions).keys.forEach { detail ->
+				val species = when (val data = SpawnResultData.fromDetail(detail, player)) {
+					is PokemonSpawnResultData -> listOf(data.pokemon.species.resourceIdentifier)
+
+					is PokemonHerdSpawnResultData -> if (data.isUnknown() && CobbleNav.config.hideUnknownPokemon) {
+						emptyList()
+					} else {
+						data.allPokemon.keys.map { it.species.resourceIdentifier }
+					}
+
+					else -> emptyList()
+				}
+				species.forEach { result.getOrPut(it, ::mutableSetOf) += bucket }
+			}
 		}
-
-		val weightedBucket = calculateWeightedBuckets(
-			bucketWeights,
-			spawner.influences + zone.unconditionalInfluences,
-		).first { it.name == bucketName }
-
-		return weightedBucket to spawnDataList
+		return result
 	}
 
 	fun checkFishingSpawns(player: ServerPlayer): Map<String, List<CheckedSpawnData>> {
