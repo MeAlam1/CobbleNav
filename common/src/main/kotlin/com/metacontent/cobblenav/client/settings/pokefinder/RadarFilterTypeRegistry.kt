@@ -25,5 +25,6 @@ object RadarFilterTypeRegistry {
 		register(GenderFilter.TYPE, GenderFilter::class.java)
 		register(ElementalTypeFilter.TYPE, ElementalTypeFilter::class.java)
 		register(AbilityFilter.TYPE, AbilityFilter::class.java)
+		register(BucketFilter.TYPE, BucketFilter::class.java)
 	}
 }

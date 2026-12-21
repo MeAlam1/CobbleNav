@@ -105,23 +105,27 @@ object SpawnDataHelper {
 		return zone to spawnablePositions
 	}
 
-	fun nearbySpecies(player: ServerPlayer): Set<ResourceLocation> {
-		if (!Cobblemon.config.enableSpawning) return emptySet()
+	/** Species that can spawn around [player], each mapped to the spawn buckets it can spawn in. */
+	fun nearbySpecies(player: ServerPlayer): Map<ResourceLocation, Set<String>> {
+		if (!Cobblemon.config.enableSpawning) return emptyMap()
 		val spawner = player.spawner
 		val (_, spawnablePositions) = playerSpawnArea(player)
-		return Cobblemon.bestSpawner.config.worldBuckets.keys.flatMapTo(mutableSetOf()) { bucket ->
-			spawner.selector.getProbabilities(spawner, bucket, spawnablePositions).keys.flatMap { detail ->
-				when (val result = SpawnResultData.fromDetail(detail, player)) {
-					is PokemonSpawnResultData -> listOf(result.pokemon.species.resourceIdentifier)
-					is PokemonHerdSpawnResultData -> if (result.isUnknown() && CobbleNav.config.hideUnknownPokemon) {
+		val result = mutableMapOf<ResourceLocation, MutableSet<String>>()
+		Cobblemon.bestSpawner.config.worldBuckets.keys.forEach { bucket ->
+			spawner.selector.getProbabilities(spawner, bucket, spawnablePositions).keys.forEach { detail ->
+				val species = when (val data = SpawnResultData.fromDetail(detail, player)) {
+					is PokemonSpawnResultData -> listOf(data.pokemon.species.resourceIdentifier)
+					is PokemonHerdSpawnResultData -> if (data.isUnknown() && CobbleNav.config.hideUnknownPokemon) {
 						emptyList()
 					} else {
-						result.allPokemon.keys.map { it.species.resourceIdentifier }
+						data.allPokemon.keys.map { it.species.resourceIdentifier }
 					}
 					else -> emptyList()
 				}
+				species.forEach { result.getOrPut(it, ::mutableSetOf) += bucket }
 			}
 		}
+		return result
 	}
 
 	fun checkFishingSpawns(player: ServerPlayer): Map<String, List<CheckedSpawnData>> {

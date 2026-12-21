@@ -16,6 +16,7 @@ import com.metacontent.cobblenav.client.settings.PokenavSettings
 import com.metacontent.cobblenav.config.ClientCobblenavConfig
 import com.metacontent.cobblenav.config.Config
 import com.metacontent.cobblenav.ClientBridge
+import com.metacontent.cobblenav.client.gui.pokefinder.OverlayPositionScreen
 import com.metacontent.cobblenav.client.gui.pokefinder.PokefinderScreen
 import com.metacontent.cobblenav.client.gui.pokenav.FishingnavScreen
 import com.metacontent.cobblenav.client.gui.pokenav.PokenavScreen
@@ -44,6 +45,7 @@ object CobblenavClient {
 		config = Config.load(ClientCobblenavConfig::class.java)
 		this.implementation = implementation
 		ClientBridge.openPokefinderScreen = { Minecraft.getInstance().setScreen(PokefinderScreen()) }
+		ClientBridge.openOverlayEditor = { Minecraft.getInstance().let { it.setScreen(OverlayPositionScreen(it.screen)) } }
 		PlatformEvents.CLIENT_PLAYER_LOGIN.subscribe {
 			pokenavSettings =
 				settingsManager.load(PokenavSettings.NAME, PokenavSettings::class.java) as PokenavSettings

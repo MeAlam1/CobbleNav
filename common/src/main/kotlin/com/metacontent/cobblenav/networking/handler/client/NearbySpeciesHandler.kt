@@ -7,6 +7,6 @@ import net.minecraft.client.Minecraft
 
 object NearbySpeciesHandler : ClientNetworkPacketHandler<NearbySpeciesPacket> {
 	override fun handle(packet: NearbySpeciesPacket, client: Minecraft) {
-		NearbySpecies.spawnable = packet.species
+		NearbySpecies.receive(packet.species, packet.buckets)
 	}
 }

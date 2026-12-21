@@ -3,6 +3,10 @@ package com.metacontent.cobblenav.client.gui.pokefinder
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.metacontent.cobblenav.CobbleNav
 import com.metacontent.cobblenav.client.CobblenavClient
+import com.metacontent.cobblenav.client.settings.pokefinder.filter.BucketFilter
+import com.metacontent.cobblenav.config.ClientCobblenavConfig
+import com.metacontent.cobblenav.config.OverlayAnchor
+import com.metacontent.cobblenav.config.OverlayLayout
 import com.metacontent.cobblenav.item.Pokefinder
 import com.metacontent.cobblenav.utils.I18nUtil.label
 import com.metacontent.cobblenav.utils.extensions.fillWithOutline
@@ -12,6 +16,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
 import net.minecraft.util.FastColor
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3f
@@ -23,31 +28,54 @@ import kotlin.math.sqrt
 
 class PokefinderOverlay {
 	companion object {
-		const val WIDTH = 150
-		const val HEIGHT = 98
-		const val HEADER_HEIGHT = 12
+		const val HEADER_HEIGHT = 14
 		const val RADAR_RADIUS = 40
 		const val RADAR_CENTER_X = 4 + RADAR_RADIUS
 		const val RADAR_CENTER_Y = HEADER_HEIGHT + 3 + RADAR_RADIUS
-		const val INFO_X = RADAR_CENTER_X + RADAR_RADIUS + 7
+		const val RADAR_BOTTOM = RADAR_CENTER_Y + RADAR_RADIUS
+		const val NARROW_WIDTH = 2 * RADAR_CENTER_X
+		const val INFO_WIDTH = 75
+		const val INFO_HEIGHT = 46
+		const val TITLE_SCALE = 0.85f
 		const val RADIUS = 128.0
 		const val RADAR_RANGE = RADIUS / 2
 		const val DOT_SIZE = 3
 		const val TEXT_SCALE = 0.7f
 		const val SMALL_TEXT_SCALE = 0.5f
 
-		private val PANEL = FastColor.ARGB32.color(210, 24, 52, 72)
-		private val HEADER = FastColor.ARGB32.color(235, 44, 92, 124)
+		val PANEL = FastColor.ARGB32.color(210, 24, 52, 72)
+		val HEADER = FastColor.ARGB32.color(235, 44, 92, 124)
 		private val RADAR = FastColor.ARGB32.color(150, 0, 0, 0)
 		private val RING = FastColor.ARGB32.color(55, 255, 255, 255)
 		private val SHINY = FastColor.ARGB32.color(255, 255, 120, 200)
+		private const val BUCKET_REFRESH_TICKS = 200L
+		/** Overlay width and height in unscaled GUI pixels. */
+		fun size(layout: OverlayLayout): Pair<Int, Int> = when (layout) {
+			OverlayLayout.HORIZONTAL -> NARROW_WIDTH + 3 + INFO_WIDTH + 4 to RADAR_BOTTOM + 4
+			OverlayLayout.VERTICAL -> NARROW_WIDTH to RADAR_BOTTOM + 5 + INFO_HEIGHT + 3
+			OverlayLayout.COMPACT -> NARROW_WIDTH to RADAR_BOTTOM + 4
+		}
+
+		/** Top-left corner, in GUI pixels divided by the overlay scale (the space the overlay is drawn in). */
+		fun origin(config: ClientCobblenavConfig, width: Int, height: Int, inMainHand: Boolean): Pair<Int, Int> {
+			val window = Minecraft.getInstance().window
+			val anchor = config.pokefinderOverlayAnchor
+			val right = when (anchor) {
+				OverlayAnchor.AUTO -> inMainHand
+				OverlayAnchor.TOP_RIGHT, OverlayAnchor.BOTTOM_RIGHT -> true
+				OverlayAnchor.TOP_LEFT, OverlayAnchor.BOTTOM_LEFT -> false
+			}
+			val bottom = anchor == OverlayAnchor.AUTO || anchor == OverlayAnchor.BOTTOM_LEFT || anchor == OverlayAnchor.BOTTOM_RIGHT
+			val scale = config.pokefinderOverlayScale
+			val x = if (right) (window.guiScaledWidth / scale).toInt() - width - config.pokefinderOverlayOffsetX else config.pokefinderOverlayOffsetX
+			val y = if (bottom) (window.guiScaledHeight / scale).toInt() - height - config.pokefinderOverlayOffsetY else config.pokefinderOverlayOffsetY
+			return x to y
+		}
+
 		private val CARDINALS = listOf("N" to Vec3(0.0, 0.0, -1.0), "E" to Vec3(1.0, 0.0, 0.0), "S" to Vec3(0.0, 0.0, 1.0), "W" to Vec3(-1.0, 0.0, 0.0))
 	}
 
 	private val minecraft = Minecraft.getInstance()
-	private val scale = CobblenavClient.config.pokefinderOverlayScale
-	private val offsetX = CobblenavClient.config.pokefinderOverlayOffsetX
-	private val offsetY = CobblenavClient.config.pokefinderOverlayOffsetY
 	private var cachedTick = Long.MIN_VALUE
 	private var cachedEntities = emptyList<PokemonEntity>()
 	private var nearest: PokemonEntity? = null
@@ -62,25 +90,30 @@ class PokefinderOverlay {
 			cachedTick = level.gameTime
 			cachedEntities = level.getEntitiesOfClass(PokemonEntity::class.java, AABB.ofSize(pos, RADIUS, RADIUS, RADIUS)) { settings.test(it) }
 			nearest = cachedEntities.minByOrNull { it.distanceToSqr(player) }
+			// Bucket data depends on where the player is, so keep it fresh while a bucket filter is on.
+			if (level.gameTime % BUCKET_REFRESH_TICKS == 0L && settings.find(BucketFilter::class.java)?.isActive() == true) NearbySpecies.refresh()
 		}
 
-		val x = if (player.mainHandItem.item is Pokefinder) {
-			(minecraft.window.guiScaledWidth / scale).toInt() - WIDTH - offsetX
-		} else {
-			offsetX
-		}
-		val y = (minecraft.window.guiScaledHeight / scale).toInt() - HEIGHT - offsetY
+		val config = CobblenavClient.config
+		val scale = config.pokefinderOverlayScale
+		val layout = config.pokefinderOverlayLayout
+		val (width, height) = size(layout)
+		val (x, y) = origin(config, width, height, player.mainHandItem.item is Pokefinder)
 		val angle = Math.toRadians(180.0 - player.rotationVector.y)
 
 		guiGraphics.pose().pushAndPop(scale = Vector3f(scale, scale, 1f)) {
-			guiGraphics.fillWithOutline(x, y, x + WIDTH, y + HEIGHT, PANEL, PokefinderUi.OUTLINE)
-			guiGraphics.fill(x + 1, y + 1, x + WIDTH - 1, y + HEADER_HEIGHT, HEADER)
-			PokefinderUi.text(guiGraphics, label("pokefinder"), x + 4, y + 3, scale = TEXT_SCALE, shadow = true)
+			guiGraphics.fillWithOutline(x, y, x + width, y + height, PANEL, PokefinderUi.OUTLINE)
+			guiGraphics.fill(x + 1, y + 1, x + width - 1, y + HEADER_HEIGHT, HEADER)
+			PokefinderUi.text(guiGraphics, label("pokefinder"), x + 4, y + 4, scale = TITLE_SCALE, shadow = true)
 			val found = label("pokefinder.overlay.found", cachedEntities.count { !it.isRemoved })
-			PokefinderUi.text(guiGraphics, found, x + WIDTH - 4 - minecraft.font.width(found) * TEXT_SCALE, y + 3, PokefinderUi.ACCENT, scale = TEXT_SCALE)
+			PokefinderUi.text(guiGraphics, found, x + width - 4 - minecraft.font.width(found) * TEXT_SCALE, y + 5, PokefinderUi.ACCENT, scale = TEXT_SCALE)
 
 			renderRadar(guiGraphics, x + RADAR_CENTER_X, y + RADAR_CENTER_Y, pos, angle, settings.hasActiveFilters())
-			renderInfo(guiGraphics, x + INFO_X, y + HEADER_HEIGHT + 4, pos)
+			when (layout) {
+				OverlayLayout.HORIZONTAL -> renderInfo(guiGraphics, x + NARROW_WIDTH + 3, y + HEADER_HEIGHT + 4, INFO_WIDTH, y + height, player)
+				OverlayLayout.VERTICAL -> renderInfo(guiGraphics, x + 4, y + RADAR_BOTTOM + 5, width - 8, y + height, player)
+				OverlayLayout.COMPACT -> {}
+			}
 		}
 	}
 
@@ -92,8 +125,8 @@ class PokefinderOverlay {
 		ring(guiGraphics, centerX, centerY, RADAR_RADIUS, PokefinderUi.OUTLINE)
 		ring(guiGraphics, centerX, centerY, RADAR_RADIUS * 2 / 3, RING)
 		ring(guiGraphics, centerX, centerY, RADAR_RADIUS / 3, RING)
-		guiGraphics.fill(centerX - RADAR_RADIUS + 2, centerY, centerX + RADAR_RADIUS - 1, centerY + 1, RING)
-		guiGraphics.fill(centerX, centerY - RADAR_RADIUS + 2, centerX + 1, centerY + RADAR_RADIUS - 1, RING)
+		guiGraphics.fill(centerX - RADAR_RADIUS + 1, centerY, centerX + RADAR_RADIUS - 1, centerY + 1, RING)
+		guiGraphics.fill(centerX, centerY - RADAR_RADIUS + 1, centerX + 1, centerY + RADAR_RADIUS - 1, RING)
 
 		CARDINALS.forEach { (letter, direction) ->
 			val (dx, dy) = rotate(direction, angle)
@@ -139,14 +172,17 @@ class PokefinderOverlay {
 		guiGraphics.fill(centerX - 2, centerY, centerX + 3, centerY + 1, PokefinderUi.TEXT)
 	}
 
-	private fun renderInfo(guiGraphics: GuiGraphics, x: Int, y: Int, pos: Vec3) {
-		val width = WIDTH - INFO_X - 4
-		var top = y
-		listOf("X" to pos.x, "Y" to pos.y, "Z" to pos.z).forEach { (axis, value) ->
-			PokefinderUi.text(guiGraphics, Component.literal(axis), x, top, PokefinderUi.MUTED, scale = TEXT_SCALE)
-			PokefinderUi.text(guiGraphics, Component.literal(value.toInt().toString()), x + 8, top, PokefinderUi.TEXT, width - 8, scale = TEXT_SCALE)
-			top += 8
+	private fun renderInfo(guiGraphics: GuiGraphics, x: Int, y: Int, width: Int, panelBottom: Int, player: Player) {
+		// Block coordinates (floored, like F3) so they and the distance agree with what the player sees in-world.
+		val block = player.blockPosition()
+		val coords = Component.empty()
+		listOf("X" to block.x, "Y" to block.y, "Z" to block.z).forEachIndexed { index, (axis, value) ->
+			coords.append(Component.literal(if (index == 0) "$axis " else "  $axis ").withColor(PokefinderUi.MUTED))
+			coords.append(Component.literal(value.toString()).withColor(PokefinderUi.TEXT))
 		}
+		var top = y
+		PokefinderUi.text(guiGraphics, coords, x, top, PokefinderUi.TEXT, width, scale = TEXT_SCALE)
+		top += 8
 
 		top += 3
 		guiGraphics.fill(x, top, x + width, top + 1, PokefinderUi.OUTLINE)
@@ -159,32 +195,34 @@ class PokefinderOverlay {
 		} else {
 			PokefinderUi.text(guiGraphics, target.pokemon.getDisplayName(), x, top, if (target.pokemon.shiny) SHINY else PokefinderUi.TEXT, width, scale = TEXT_SCALE)
 			top += 8
-			val distance = pos.distanceTo(target.position()).roundToInt()
+			val distance = sqrt(block.distSqr(target.blockPosition())).roundToInt()
 			PokefinderUi.text(guiGraphics, label("pokefinder.overlay.distance", distance), x, top, PokefinderUi.ACCENT, width, scale = TEXT_SCALE)
 		}
 
-		PokefinderUi.text(guiGraphics, Component.literal("v${CobbleNav.version}"), x, y + HEIGHT - HEADER_HEIGHT - 12, PokefinderUi.MUTED, width, scale = SMALL_TEXT_SCALE)
+		PokefinderUi.text(guiGraphics, Component.literal("v${CobbleNav.version}"), x, panelBottom - 7, PokefinderUi.MUTED, width, scale = SMALL_TEXT_SCALE)
+	}
+
+	/** Half-width, in pixels, of row [dy] of a circle centred on a pixel corner; fill and ring share it so they line up exactly. */
+	private fun halfSpan(radius: Int, dy: Int): Int {
+		if (dy < -radius || dy >= radius) return 0
+		return sqrt((radius * radius - (dy + 0.5) * (dy + 0.5)).coerceAtLeast(0.0)).roundToInt()
 	}
 
 	private fun fillCircle(guiGraphics: GuiGraphics, centerX: Int, centerY: Int, radius: Int, color: Int) {
 		for (dy in -radius until radius) {
-			val half = sqrt((radius * radius - (dy + 0.5) * (dy + 0.5)).coerceAtLeast(0.0)).roundToInt()
+			val half = halfSpan(radius, dy)
 			guiGraphics.fill(centerX - half, centerY + dy, centerX + half, centerY + dy + 1, color)
 		}
 	}
 
+	/** One-pixel ring covering exactly the outer edge of [fillCircle] with the same radius, so nothing leaks past it. */
 	private fun ring(guiGraphics: GuiGraphics, centerX: Int, centerY: Int, radius: Int, color: Int) {
-		val steps = radius * 6
-		var lastX = Int.MIN_VALUE
-		var lastY = Int.MIN_VALUE
-		for (step in 0 until steps) {
-			val angle = 2 * Math.PI * step / steps
-			val px = centerX + (cos(angle) * (radius - 0.5)).roundToInt()
-			val py = centerY + (sin(angle) * (radius - 0.5)).roundToInt()
-			if (px == lastX && py == lastY) continue
-			guiGraphics.fill(px, py, px + 1, py + 1, color)
-			lastX = px
-			lastY = py
+		for (dy in -radius until radius) {
+			val outer = halfSpan(radius, dy)
+			val inner = halfSpan(radius - 1, dy)
+			if (outer <= inner) continue
+			guiGraphics.fill(centerX - outer, centerY + dy, centerX - inner, centerY + dy + 1, color)
+			guiGraphics.fill(centerX + inner, centerY + dy, centerX + outer, centerY + dy + 1, color)
 		}
 	}
 }

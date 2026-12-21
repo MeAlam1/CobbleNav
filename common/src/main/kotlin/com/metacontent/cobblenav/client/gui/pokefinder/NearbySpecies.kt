@@ -10,16 +10,25 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.phys.AABB
 
 object NearbySpecies {
-	var spawnable: Set<ResourceLocation> = emptySet()
-		set(value) {
-			field = value
-			version++
-		}
+	private var spawnable: Map<ResourceLocation, Set<String>> = emptyMap()
+
+	/** All world spawn buckets, most common first. */
+	var buckets: List<String> = emptyList()
+		private set
 
 	private var loaded: Set<ResourceLocation> = emptySet()
 
 	var version = 0
 		private set
+
+	fun receive(species: Map<ResourceLocation, Set<String>>, buckets: List<String>) {
+		spawnable = species
+		this.buckets = buckets
+		version++
+	}
+
+	/** Buckets [species] can spawn in around the player, as of the last refresh. */
+	fun bucketsOf(species: ResourceLocation): Set<String> = spawnable[species].orEmpty()
 
 	fun refresh() {
 		RequestNearbySpeciesPacket().sendToServer()
@@ -30,5 +39,5 @@ object NearbySpecies {
 		version++
 	}
 
-	fun species(): List<Species> = (spawnable + loaded).mapNotNull(PokemonSpecies::getByIdentifier)
+	fun species(): List<Species> = (spawnable.keys + loaded).mapNotNull(PokemonSpecies::getByIdentifier)
 }

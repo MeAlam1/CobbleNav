@@ -1,5 +1,6 @@
 package com.metacontent.cobblenav.networking.handler.server
 
+import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.net.ServerNetworkPacketHandler
 import com.metacontent.cobblenav.networking.RequestLimiter
 import com.metacontent.cobblenav.networking.packet.client.NearbySpeciesPacket
@@ -16,7 +17,8 @@ object RequestNearbySpeciesHandler : ServerNetworkPacketHandler<RequestNearbySpe
 		server.execute {
 			if (!player.hasPokefinder()) return@execute
 			RequestLimiter.submit(player, "nearby_species", COOLDOWN_TICKS) { target ->
-				NearbySpeciesPacket(SpawnDataHelper.nearbySpecies(target)).sendToPlayer(target)
+				val buckets = Cobblemon.bestSpawner.config.worldBuckets.entries.sortedByDescending { it.value }.map { it.key }
+				NearbySpeciesPacket(SpawnDataHelper.nearbySpecies(target), buckets).sendToPlayer(target)
 			}
 		}
 	}

@@ -8,16 +8,19 @@ import com.cobblemon.mod.common.client.gui.TypeIcon
 import com.cobblemon.mod.common.client.gui.summary.widgets.SoundlessWidget
 import com.cobblemon.mod.common.pokemon.Gender
 import com.metacontent.cobblenav.client.CobblenavClient
+import com.metacontent.cobblenav.client.gui.pokefinder.NearbySpecies
 import com.metacontent.cobblenav.client.gui.pokefinder.PokefinderUi
 import com.metacontent.cobblenav.client.gui.widget.TextFieldWidget
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.AbilityFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.AlphaFilter
+import com.metacontent.cobblenav.client.settings.pokefinder.filter.BucketFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.ElementalTypeFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.EvYieldFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.GenderFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.ShinyFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.SizeFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.UncaughtFilter
+import com.metacontent.cobblenav.utils.I18nUtil.bucket
 import com.metacontent.cobblenav.utils.I18nUtil.label
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Renderable
@@ -95,6 +98,24 @@ class TraitsPanel(x: Int, y: Int, width: Int) : SoundlessWidget(x, y, width, 0, 
 
 	private var abilityResults: List<ToggleButton> = emptyList()
 
+	// Bucket names arrive from the server after the screen opens, so the toggles are rebuilt when they change.
+	private var bucketNames: List<String> = emptyList()
+	private var buckets: List<ToggleButton> = emptyList()
+
+	private fun rebuildBuckets() {
+		bucketNames = NearbySpecies.buckets
+		buckets.forEach { children.remove(it) }
+		buckets = bucketNames.map { name ->
+			ToggleButton(
+				width = 0,
+				height = ROW_HEIGHT,
+				text = bucket(name),
+				hint = label("pokefinder.hint.bucket"),
+				selected = { settings?.find(BucketFilter::class.java)?.contains(name) == true },
+			) { settings?.getOrAdd(BucketFilter::class.java, ::BucketFilter)?.toggle(name) }.also { addWidget(it) }
+		}
+	}
+
 	init {
 		rebuildAbilityResults("")
 	}
@@ -155,6 +176,8 @@ class TraitsPanel(x: Int, y: Int, width: Int) : SoundlessWidget(x, y, width, 0, 
 		top = layoutRow(types, 6, section(guiGraphics, "pokefinder.section.type", top)) + SECTION_GAP
 		top = layoutRow(evYields, 3, section(guiGraphics, "pokefinder.section.ev_yield", top)) + SECTION_GAP
 		top = layoutRow(sizes, 4, section(guiGraphics, "pokefinder.section.size", top)) + SECTION_GAP
+		if (NearbySpecies.buckets != bucketNames) rebuildBuckets()
+		if (buckets.isNotEmpty()) top = layoutRow(buckets, 2, section(guiGraphics, "pokefinder.section.bucket", top)) + SECTION_GAP
 
 		top = section(guiGraphics, "pokefinder.section.ability", top)
 		abilityField.x = x

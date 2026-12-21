@@ -67,6 +67,9 @@ class ConfigVariableList(private val idPrefix: String, y: Int, height: Int, scre
 			is ConfigOption.FloatOption -> buildText(option, String::toFloatOrNull)
 			is ConfigOption.DoubleOption -> buildText(option, String::toDoubleOrNull)
 			is ConfigOption.StringOption -> buildText(option) { it }
+			is ConfigOption.ActionOption -> Button.builder(label("config.open")) { option.action() }
+				.bounds(0, 0, ConfigScreen.WIDGET_WIDTH, ConfigScreen.WIDGET_HEIGHT)
+				.build()
 		}
 
 		private fun buildBoolean(option: ConfigOption.BooleanOption): AbstractWidget =
