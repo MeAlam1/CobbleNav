@@ -3,12 +3,12 @@ package com.metacontent.cobblenav.client.gui.widget.spawndata
 import com.cobblemon.mod.common.client.render.drawScaledTextJustifiedRight
 import com.metacontent.cobblenav.client.CobblenavClient
 import com.metacontent.cobblenav.client.gui.widget.button.IconButton
-import com.metacontent.cobblenav.client.settings.pokefinder.filter.PokemonPropertiesFilter
-import com.metacontent.cobblenav.client.settings.pokefinder.filter.RadarFilter
-import com.metacontent.cobblenav.spawndata.resultdata.PokemonSpawnResultData
 import com.metacontent.cobblenav.client.gui.widget.layout.TableView
 import com.metacontent.cobblenav.client.gui.widget.layout.scrollable.ScrollableView
 import com.metacontent.cobblenav.client.gui.widget.stateful.WidgetState
+import com.metacontent.cobblenav.client.settings.pokefinder.filter.PokemonPropertiesFilter
+import com.metacontent.cobblenav.client.settings.pokefinder.filter.RadarFilter
+import com.metacontent.cobblenav.spawndata.resultdata.PokemonSpawnResultData
 import com.metacontent.cobblenav.utils.I18nUtil.label
 import com.metacontent.cobblenav.utils.extensions.gui
 import com.metacontent.cobblenav.utils.extensions.pushAndPop

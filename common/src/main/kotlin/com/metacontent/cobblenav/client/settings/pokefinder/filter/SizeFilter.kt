@@ -3,8 +3,8 @@ package com.metacontent.cobblenav.client.settings.pokefinder.filter
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.cobblemon.mod.common.pokemon.Pokemon
 import com.metacontent.cobblenav.client.CobblenavClient
-import com.metacontent.cobblenav.utils.cobblenavResource
 import com.metacontent.cobblenav.utils.I18nUtil.label
+import com.metacontent.cobblenav.utils.cobblenavResource
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 

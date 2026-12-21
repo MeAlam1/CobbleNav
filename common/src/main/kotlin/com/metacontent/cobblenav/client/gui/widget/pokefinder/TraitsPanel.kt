@@ -121,8 +121,11 @@ class TraitsPanel(x: Int, y: Int, width: Int) : SoundlessWidget(x, y, width, 0, 
 		val from = levelFrom.value.toIntOrNull() ?: return
 		val token = when (levelMode) {
 			LevelMode.EXACT -> "$from"
+
 			LevelMode.BELOW -> "<$from"
+
 			LevelMode.ABOVE -> ">$from"
+
 			LevelMode.BETWEEN -> {
 				val to = levelTo.value.toIntOrNull() ?: return
 				"${minOf(from, to)}-${maxOf(from, to)}"

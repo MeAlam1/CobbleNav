@@ -49,6 +49,7 @@ class PokefinderOverlay {
 		private val RING = FastColor.ARGB32.color(55, 255, 255, 255)
 		private val SHINY = FastColor.ARGB32.color(255, 255, 120, 200)
 		private const val BUCKET_REFRESH_TICKS = 200L
+
 		/** Overlay width and height in unscaled GUI pixels. */
 		fun size(layout: OverlayLayout): Pair<Int, Int> = when (layout) {
 			OverlayLayout.HORIZONTAL -> NARROW_WIDTH + 3 + INFO_WIDTH + 4 to RADAR_BOTTOM + 4

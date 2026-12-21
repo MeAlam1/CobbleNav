@@ -61,12 +61,19 @@ class ConfigVariableList(private val idPrefix: String, y: Int, height: Int, scre
 
 		private fun buildWidget(): AbstractWidget = when (option) {
 			is ConfigOption.BooleanOption -> buildBoolean(option)
+
 			is ConfigOption.EnumOption<*> -> buildEnum(option)
+
 			is ConfigOption.IntOption -> buildText(option, String::toIntOrNull)
+
 			is ConfigOption.LongOption -> buildText(option, String::toLongOrNull)
+
 			is ConfigOption.FloatOption -> buildText(option, String::toFloatOrNull)
+
 			is ConfigOption.DoubleOption -> buildText(option, String::toDoubleOrNull)
+
 			is ConfigOption.StringOption -> buildText(option) { it }
+
 			is ConfigOption.ActionOption -> Button.builder(label("config.open")) { option.action() }
 				.bounds(0, 0, ConfigScreen.WIDGET_WIDTH, ConfigScreen.WIDGET_HEIGHT)
 				.build()

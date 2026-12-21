@@ -17,12 +17,15 @@ class LevelFilter(levels: MutableSet<String> = mutableSetOf()) : ValueSetFilter(
 
 		fun range(value: String): IntRange? = when {
 			value.startsWith("<") -> value.drop(1).toIntOrNull()?.let { Int.MIN_VALUE until it }
+
 			value.startsWith(">") -> value.drop(1).toIntOrNull()?.let { (it + 1)..Int.MAX_VALUE }
+
 			'-' in value -> {
 				val from = value.substringBefore('-').toIntOrNull()
 				val to = value.substringAfter('-').toIntOrNull()
 				if (from != null && to != null) minOf(from, to)..maxOf(from, to) else null
 			}
+
 			else -> value.toIntOrNull()?.let { it..it }
 		}
 	}

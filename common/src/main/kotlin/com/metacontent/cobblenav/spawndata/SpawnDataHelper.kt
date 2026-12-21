@@ -115,11 +115,13 @@ object SpawnDataHelper {
 			spawner.selector.getProbabilities(spawner, bucket, spawnablePositions).keys.forEach { detail ->
 				val species = when (val data = SpawnResultData.fromDetail(detail, player)) {
 					is PokemonSpawnResultData -> listOf(data.pokemon.species.resourceIdentifier)
+
 					is PokemonHerdSpawnResultData -> if (data.isUnknown() && CobbleNav.config.hideUnknownPokemon) {
 						emptyList()
 					} else {
 						data.allPokemon.keys.map { it.species.resourceIdentifier }
 					}
+
 					else -> emptyList()
 				}
 				species.forEach { result.getOrPut(it, ::mutableSetOf) += bucket }
