@@ -17,6 +17,7 @@ import com.metacontent.cobblenav.client.settings.pokefinder.filter.BucketFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.ElementalTypeFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.EvYieldFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.GenderFilter
+import com.metacontent.cobblenav.client.settings.pokefinder.filter.LevelFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.ShinyFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.SizeFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.UncaughtFilter
@@ -34,6 +35,7 @@ class TraitsPanel(x: Int, y: Int, width: Int) : SoundlessWidget(x, y, width, 0, 
 		const val SECTION_GAP = 5
 		const val TITLE_HEIGHT = 10
 		const val MAX_ABILITY_RESULTS = 5
+		const val LEVEL_ADD_WIDTH = 30
 		private val STATS = listOf(Stats.HP, Stats.ATTACK, Stats.DEFENCE, Stats.SPECIAL_ATTACK, Stats.SPECIAL_DEFENCE, Stats.SPEED)
 		private val SIZES = listOf("xs" to "<0.6", "s" to "<0.9", "l" to ">1.1", "xl" to ">1.4")
 		private val NON_ID_CHARS = Regex("[^a-z0-9]")
@@ -80,6 +82,59 @@ class TraitsPanel(x: Int, y: Int, width: Int) : SoundlessWidget(x, y, width, 0, 
 			settings?.getOrAdd(SizeFilter::class.java, ::SizeFilter)?.toggleToken(range)
 		}
 	}
+
+	private enum class LevelMode(val key: String) { EXACT("exact"), BELOW("below"), ABOVE("above"), BETWEEN("between") }
+
+	private var levelMode = LevelMode.EXACT
+
+	private val levelModes = LevelMode.entries.map { mode ->
+		toggle("pokefinder.level.${mode.key}", { levelMode == mode }, label("pokefinder.level.${mode.key}.description")) { levelMode = mode }
+	}
+
+	private fun numberField(): TextFieldWidget {
+		lateinit var field: TextFieldWidget
+		field = TextFieldWidget(
+			x = 0,
+			y = 0,
+			width = width,
+			height = ROW_HEIGHT + 1,
+			lineWidth = (width - LEVEL_ADD_WIDTH) / 2 - GAP - 6,
+			lineX = 3,
+			textColor = PokefinderUi.TEXT,
+			onChange = { value ->
+				val digits = value.filter(Char::isDigit).take(3)
+				if (digits != value) field.value = digits
+			},
+		).also { addWidget(it) }
+		return field
+	}
+
+	/** First (or only) level number; with "Between" it is the lower end. */
+	val levelFrom = numberField()
+
+	/** Upper end, only shown with "Between". */
+	val levelTo = numberField()
+
+	private val levelAdd = toggle("pokefinder.level.add", { false }, label("pokefinder.level.add.description")) { addLevel() }
+
+	fun addLevel() {
+		val from = levelFrom.value.toIntOrNull() ?: return
+		val token = when (levelMode) {
+			LevelMode.EXACT -> "$from"
+			LevelMode.BELOW -> "<$from"
+			LevelMode.ABOVE -> ">$from"
+			LevelMode.BETWEEN -> {
+				val to = levelTo.value.toIntOrNull() ?: return
+				"${minOf(from, to)}-${maxOf(from, to)}"
+			}
+		}
+		val filter = settings?.getOrAdd(LevelFilter::class.java, ::LevelFilter) ?: return
+		if (token !in filter) filter.toggle(token)
+		levelFrom.value = ""
+		levelTo.value = ""
+	}
+
+	val levelFields get() = listOf(levelFrom, levelTo)
 
 	private val hideOwned = toggle("pokefinder.ignore_owned", { settings?.ignoreOwnedPokemon == true }, label("pokefinder.ignore_owned.description")) {
 		settings?.let { it.ignoreOwnedPokemon = !it.ignoreOwnedPokemon }
@@ -164,6 +219,31 @@ class TraitsPanel(x: Int, y: Int, width: Int) : SoundlessWidget(x, y, width, 0, 
 		return top + rows * ((buttons.firstOrNull()?.height ?: 0) + GAP) - GAP
 	}
 
+	private fun layoutLevel(guiGraphics: GuiGraphics, start: Int): Int {
+		val top = layoutRow(levelModes, 4, start) + GAP
+		val between = levelMode == LevelMode.BETWEEN
+		levelTo.visible = between
+		val fieldWidth = if (between) (width - LEVEL_ADD_WIDTH - 2 * GAP) / 2 else width - LEVEL_ADD_WIDTH - GAP
+		levelFrom.width = fieldWidth
+		levelFrom.x = x
+		levelFrom.y = top
+		levelTo.width = fieldWidth
+		levelTo.x = x + fieldWidth + GAP
+		levelTo.y = top
+		levelAdd.width = LEVEL_ADD_WIDTH
+		levelAdd.height = levelFrom.height
+		levelAdd.place(x + width - LEVEL_ADD_WIDTH, top)
+		placeholder(guiGraphics, levelFrom, if (between) "pokefinder.level.from" else "pokefinder.level.value")
+		if (between) placeholder(guiGraphics, levelTo, "pokefinder.level.to")
+		return top + levelFrom.height
+	}
+
+	private fun placeholder(guiGraphics: GuiGraphics, field: TextFieldWidget, key: String) {
+		if (field.value.isEmpty() && !field.isFocused) {
+			PokefinderUi.text(guiGraphics, label(key), field.x + 3, field.y + 3, PokefinderUi.MUTED, field.width - 6, scale = 0.8f)
+		}
+	}
+
 	private fun section(guiGraphics: GuiGraphics, key: String, top: Int): Int {
 		PokefinderUi.sectionTitle(guiGraphics, label(key), x, top, width)
 		return top + TITLE_HEIGHT
@@ -176,6 +256,7 @@ class TraitsPanel(x: Int, y: Int, width: Int) : SoundlessWidget(x, y, width, 0, 
 		top = layoutRow(types, 6, section(guiGraphics, "pokefinder.section.type", top)) + SECTION_GAP
 		top = layoutRow(evYields, 3, section(guiGraphics, "pokefinder.section.ev_yield", top)) + SECTION_GAP
 		top = layoutRow(sizes, 4, section(guiGraphics, "pokefinder.section.size", top)) + SECTION_GAP
+		top = layoutLevel(guiGraphics, section(guiGraphics, "pokefinder.section.level", top)) + SECTION_GAP
 		if (NearbySpecies.buckets != bucketNames) rebuildBuckets()
 		if (buckets.isNotEmpty()) top = layoutRow(buckets, 2, section(guiGraphics, "pokefinder.section.bucket", top)) + SECTION_GAP
 

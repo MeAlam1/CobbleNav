@@ -7,6 +7,7 @@
 - Added a Pokémon picker to the PokéFinder: a searchable grid of Pokémon models. Click a Pokémon to track it.
 - Added an "All / Nearby" switch to the PokéFinder picker. "Nearby" only shows Pokémon that can spawn where you stand or are already nearby.
 - Added one-click PokéFinder traits: Shiny, Alpha, Uncaught, gender, type, EV yield, size, ability and spawn bucket.
+- Added a Level filter to the PokéFinder. Pick Exact, Below, Above or Between, type the level and press Add or Enter. Each level you add shows in the Tracking bar.
 - Added a "Tracking" bar to the PokéFinder that shows everything you track. Click an entry to stop tracking it.
 - Added a live "Nearby matches" counter to the PokéFinder screen.
 - Added a PokéFinder button to the PokéNav spawn details. It tracks that exact spawn (species, form and aspects) in the PokéFinder.
@@ -60,7 +61,7 @@
 - Removed `EditBoxMixin`.
 - Added `RequestNearbySpeciesPacket` and `NearbySpeciesPacket`, and `SpawnDataHelper.nearbySpecies`. The packet maps each nearby species to its spawn buckets and lists all world buckets.
 - Changed `PokefinderScreen` to extend `PokenavScreen`.
-- Added PokéFinder filters `species`, `alpha`, `gender`, `elemental_type`, `ability` and `bucket`. Filters now describe themselves as removable chips (`RadarFilter.chips`).
+- Added PokéFinder filters `species`, `alpha`, `gender`, `elemental_type`, `ability`, `bucket` and `level`. Filters now describe themselves as removable chips (`RadarFilter.chips`).
 - Changed `RadarFilterTypeRegistry` to map filter ids to classes. Removed `RadarFilterType` and its implementations, and the old filter row widgets and icons.
 - Added `ConfigOption.ActionOption`, shown as a button in the config screen.
 - Added `OverlayAnchor` and `OverlayLayout`, and `PokefinderOverlay.size` and `PokefinderOverlay.origin`.

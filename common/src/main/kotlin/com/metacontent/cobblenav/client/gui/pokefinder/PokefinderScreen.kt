@@ -21,6 +21,7 @@ import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
 import net.minecraft.util.FastColor
 import net.minecraft.world.phys.AABB
+import org.lwjgl.glfw.GLFW
 
 class PokefinderScreen : PokenavScreen(PokenavOS(CobbleNav.version), true, true, label("pokefinder")) {
 	companion object {
@@ -179,17 +180,26 @@ class PokefinderScreen : PokenavScreen(PokenavOS(CobbleNav.version), true, true,
 	override fun mouseClicked(d: Double, e: Double, i: Int): Boolean {
 		searchField.isFocused = false
 		traits.abilityField.isFocused = false
+		traits.levelFields.forEach { it.isFocused = false }
 		return super.mouseClicked(d, e, i)
 	}
 
-	override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean =
-		searchField.keyPressed(keyCode, scanCode, modifiers) ||
+	override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+		val enter = keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER
+		if (enter && traits.levelFields.any { it.isFocused }) {
+			traits.addLevel()
+			return true
+		}
+		return searchField.keyPressed(keyCode, scanCode, modifiers) ||
 			traits.abilityField.keyPressed(keyCode, scanCode, modifiers) ||
+			traits.levelFields.any { it.keyPressed(keyCode, scanCode, modifiers) } ||
 			super.keyPressed(keyCode, scanCode, modifiers)
+	}
 
 	override fun charTyped(codePoint: Char, modifiers: Int): Boolean {
 		searchField.charTyped(codePoint, modifiers)
 		traits.abilityField.charTyped(codePoint, modifiers)
+		traits.levelFields.forEach { it.charTyped(codePoint, modifiers) }
 		return true
 	}
 
