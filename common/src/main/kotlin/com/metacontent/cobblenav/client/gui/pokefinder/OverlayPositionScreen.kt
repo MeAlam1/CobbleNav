@@ -118,7 +118,6 @@ class OverlayPositionScreen(private val parent: Screen?) : Screen(label("overlay
 		val centerY = (y + size.second / 2f) * scale
 		val steps = (scale / SCALE_STEP).roundToInt() + if (scrollY > 0) 1 else -1
 		config.pokefinderOverlayScale = (steps * SCALE_STEP).coerceIn(MIN_SCALE, MAX_SCALE)
-		// Grow and shrink around the overlay's centre instead of its anchored corner.
 		moveTo((centerX / scale - size.first / 2f).roundToInt(), (centerY / scale - size.second / 2f).roundToInt())
 		return true
 	}
@@ -137,7 +136,6 @@ class OverlayPositionScreen(private val parent: Screen?) : Screen(label("overlay
 		return true
 	}
 
-	// In a world, show the game behind the editor so the overlay can be lined up with the real HUD.
 	override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
 		if (minecraft?.level == null) super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
 	}

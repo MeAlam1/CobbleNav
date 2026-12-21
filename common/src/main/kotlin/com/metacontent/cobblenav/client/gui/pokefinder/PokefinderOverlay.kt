@@ -90,7 +90,6 @@ class PokefinderOverlay {
 			cachedTick = level.gameTime
 			cachedEntities = level.getEntitiesOfClass(PokemonEntity::class.java, AABB.ofSize(pos, RADIUS, RADIUS, RADIUS)) { settings.test(it) }
 			nearest = cachedEntities.minByOrNull { it.distanceToSqr(player) }
-			// Bucket data depends on where the player is, so keep it fresh while a bucket filter is on.
 			if (level.gameTime % BUCKET_REFRESH_TICKS == 0L && settings.find(BucketFilter::class.java)?.isActive() == true) NearbySpecies.refresh()
 		}
 
@@ -173,7 +172,6 @@ class PokefinderOverlay {
 	}
 
 	private fun renderInfo(guiGraphics: GuiGraphics, x: Int, y: Int, width: Int, panelBottom: Int, player: Player) {
-		// Block coordinates (floored, like F3) so they and the distance agree with what the player sees in-world.
 		val block = player.blockPosition()
 		val coords = Component.empty()
 		listOf("X" to block.x, "Y" to block.y, "Z" to block.z).forEachIndexed { index, (axis, value) ->
