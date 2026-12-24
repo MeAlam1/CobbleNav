@@ -21,6 +21,7 @@ class ClientCobblenavConfig : Config<ClientCobblenavConfig>() {
 	var pokefinderOverlayAnchor = OverlayAnchor.AUTO
 	var pokefinderOverlayLayout = OverlayLayout.HORIZONTAL
 	var enableDisplayOfNamesOnRadar = false
+	var enablePokemonModelsOnRadar = false
 	var trackArrowYOffset = 80
 	var maxCloudNumber = 8
 	var maxCloudVelocity = 6
@@ -77,6 +78,12 @@ class ClientCobblenavConfig : Config<ClientCobblenavConfig>() {
 			"enable_display_of_names_on_radar",
 			{ enableDisplayOfNamesOnRadar },
 			{ enableDisplayOfNamesOnRadar = it },
+			false,
+		),
+		ConfigOption.BooleanOption(
+			"enable_pokemon_models_on_radar",
+			{ enablePokemonModelsOnRadar },
+			{ enablePokemonModelsOnRadar = it },
 			false,
 		),
 		ConfigOption.IntOption("track_arrow_y_offset", { trackArrowYOffset }, { trackArrowYOffset = it }, 80),

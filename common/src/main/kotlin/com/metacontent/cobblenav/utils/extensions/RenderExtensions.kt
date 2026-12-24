@@ -42,20 +42,23 @@ fun drawPokemon(
 ) {
 	val rgb = if (obscured) 0f else 1f
 	poseStack.pushPose()
-	poseStack.translate(x, y, z)
-	drawProfilePokemon(
-		renderablePokemon = pokemon,
-		matrixStack = poseStack,
-		partialTicks = delta,
-		rotation = rotation,
-		state = state,
-		scale = scale,
-		poseType = poseType,
-		r = rgb,
-		g = rgb,
-		b = rgb,
-	)
-	poseStack.popPose()
+	try {
+		poseStack.translate(x, y, z)
+		drawProfilePokemon(
+			renderablePokemon = pokemon,
+			matrixStack = poseStack,
+			partialTicks = delta,
+			rotation = rotation,
+			state = state,
+			scale = scale,
+			poseType = poseType,
+			r = rgb,
+			g = rgb,
+			b = rgb,
+		)
+	} finally {
+		poseStack.popPose()
+	}
 }
 
 fun GuiGraphics.drawBlurredArea(x1: Int, y1: Int, x2: Int, y2: Int, blur: Float = 1f, delta: Float) {

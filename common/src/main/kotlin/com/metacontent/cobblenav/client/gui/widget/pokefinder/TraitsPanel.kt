@@ -17,6 +17,7 @@ import com.metacontent.cobblenav.client.settings.pokefinder.filter.BucketFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.ElementalTypeFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.EvYieldFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.GenderFilter
+import com.metacontent.cobblenav.client.settings.pokefinder.filter.GenerationFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.LevelFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.ShinyFilter
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.SizeFilter
@@ -36,6 +37,7 @@ class TraitsPanel(x: Int, y: Int, width: Int) : SoundlessWidget(x, y, width, 0, 
 		const val TITLE_HEIGHT = 10
 		const val MAX_ABILITY_RESULTS = 5
 		const val LEVEL_ADD_WIDTH = 30
+		const val GENERATIONS = 9
 		private val STATS = listOf(Stats.HP, Stats.ATTACK, Stats.DEFENCE, Stats.SPECIAL_ATTACK, Stats.SPECIAL_DEFENCE, Stats.SPEED)
 		private val SIZES = listOf("xs" to "<0.6", "s" to "<0.9", "l" to ">1.1", "xl" to ">1.4")
 		private val NON_ID_CHARS = Regex("[^a-z0-9]")
@@ -55,6 +57,16 @@ class TraitsPanel(x: Int, y: Int, width: Int) : SoundlessWidget(x, y, width, 0, 
 		toggle("pokefinder.gender.${gender.name.lowercase()}", { settings?.find(GenderFilter::class.java)?.contains(gender.name) == true }) {
 			settings?.getOrAdd(GenderFilter::class.java, ::GenderFilter)?.toggle(gender.name)
 		}
+	}
+
+	private val generations = (1..GENERATIONS).map { generation ->
+		ToggleButton(
+			width = 0,
+			height = ROW_HEIGHT,
+			text = Component.literal("$generation"),
+			hint = label("pokefinder.hint.generation", generation),
+			selected = { settings?.find(GenerationFilter::class.java)?.contains("$generation") == true },
+		) { settings?.getOrAdd(GenerationFilter::class.java, ::GenerationFilter)?.toggle("$generation") }.also { addWidget(it) }
 	}
 
 	private val types = ElementalTypes.all().map { type ->
@@ -256,6 +268,7 @@ class TraitsPanel(x: Int, y: Int, width: Int) : SoundlessWidget(x, y, width, 0, 
 		var top = y
 		top = layoutRow(flags, 3, section(guiGraphics, "pokefinder.section.look_for", top)) + SECTION_GAP
 		top = layoutRow(genders, 3, section(guiGraphics, "pokefinder.section.gender", top)) + SECTION_GAP
+		top = layoutRow(generations, GENERATIONS, section(guiGraphics, "pokefinder.section.generation", top)) + SECTION_GAP
 		top = layoutRow(types, 6, section(guiGraphics, "pokefinder.section.type", top)) + SECTION_GAP
 		top = layoutRow(evYields, 3, section(guiGraphics, "pokefinder.section.ev_yield", top)) + SECTION_GAP
 		top = layoutRow(sizes, 4, section(guiGraphics, "pokefinder.section.size", top)) + SECTION_GAP

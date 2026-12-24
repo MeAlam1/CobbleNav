@@ -1,6 +1,9 @@
 package com.metacontent.cobblenav.client.gui.pokefinder
 
+import com.cobblemon.mod.common.client.render.models.blockbench.FloatingState
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
+import com.cobblemon.mod.common.pokemon.RenderablePokemon
+import com.cobblemon.mod.common.pokemon.Species
 import com.metacontent.cobblenav.CobbleNav
 import com.metacontent.cobblenav.client.CobblenavClient
 import com.metacontent.cobblenav.client.settings.pokefinder.filter.BucketFilter
@@ -9,6 +12,7 @@ import com.metacontent.cobblenav.config.OverlayAnchor
 import com.metacontent.cobblenav.config.OverlayLayout
 import com.metacontent.cobblenav.item.Pokefinder
 import com.metacontent.cobblenav.utils.I18nUtil.label
+import com.metacontent.cobblenav.utils.extensions.drawPokemon
 import com.metacontent.cobblenav.utils.extensions.fillWithOutline
 import com.metacontent.cobblenav.utils.extensions.pushAndPop
 import net.minecraft.client.DeltaTracker
@@ -20,6 +24,7 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3f
+import java.util.WeakHashMap
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -40,6 +45,11 @@ class PokefinderOverlay {
 		const val RADIUS = 128.0
 		const val RADAR_RANGE = RADIUS / 2
 		const val DOT_SIZE = 3
+		const val MODEL_SIZE = 11
+		const val MODEL_SIZE_OUTSIDE = 7
+
+		const val MODEL_SCALE_RATIO = 1 / 2f
+		const val MODEL_CENTER_RATIO = 4 / 3f
 		const val TEXT_SCALE = 0.7f
 		const val SMALL_TEXT_SCALE = 0.5f
 
@@ -80,6 +90,8 @@ class PokefinderOverlay {
 	private var cachedTick = Long.MIN_VALUE
 	private var cachedEntities = emptyList<PokemonEntity>()
 	private var nearest: PokemonEntity? = null
+	private val modelStates = WeakHashMap<PokemonEntity, FloatingState>()
+	private val brokenModels = hashSetOf<Species>()
 
 	fun render(guiGraphics: GuiGraphics, deltaTracker: DeltaTracker) {
 		val settings = CobblenavClient.pokefinderSettings ?: return
@@ -108,7 +120,7 @@ class PokefinderOverlay {
 			val found = label("pokefinder.overlay.found", cachedEntities.count { !it.isRemoved })
 			PokefinderUi.text(guiGraphics, found, x + width - 4 - minecraft.font.width(found) * TEXT_SCALE, y + 5, PokefinderUi.ACCENT, scale = TEXT_SCALE)
 
-			renderRadar(guiGraphics, x + RADAR_CENTER_X, y + RADAR_CENTER_Y, pos, angle, settings.hasActiveFilters())
+			renderRadar(guiGraphics, x + RADAR_CENTER_X, y + RADAR_CENTER_Y, pos, angle, settings.hasActiveFilters(), deltaTracker.realtimeDeltaTicks)
 			when (layout) {
 				OverlayLayout.HORIZONTAL -> renderInfo(guiGraphics, x + NARROW_WIDTH + 3, y + HEADER_HEIGHT + 4, INFO_WIDTH, y + height, player)
 				OverlayLayout.VERTICAL -> renderInfo(guiGraphics, x + 4, y + RADAR_BOTTOM + 5, width - 8, y + height, player)
@@ -120,7 +132,7 @@ class PokefinderOverlay {
 	private fun rotate(vec: Vec3, angle: Double): Pair<Double, Double> =
 		(vec.x * cos(angle) - vec.z * sin(angle)) to (vec.x * sin(angle) + vec.z * cos(angle))
 
-	private fun renderRadar(guiGraphics: GuiGraphics, centerX: Int, centerY: Int, pos: Vec3, angle: Double, filtered: Boolean) {
+	private fun renderRadar(guiGraphics: GuiGraphics, centerX: Int, centerY: Int, pos: Vec3, angle: Double, filtered: Boolean, delta: Float) {
 		fillCircle(guiGraphics, centerX, centerY, RADAR_RADIUS, RADAR)
 		ring(guiGraphics, centerX, centerY, RADAR_RADIUS, PokefinderUi.OUTLINE)
 		ring(guiGraphics, centerX, centerY, RADAR_RADIUS * 2 / 3, RING)
@@ -142,6 +154,7 @@ class PokefinderOverlay {
 		}
 
 		val showNames = CobblenavClient.config.enableDisplayOfNamesOnRadar
+		val showModels = CobblenavClient.config.enablePokemonModelsOnRadar
 		cachedEntities.forEach { entity ->
 			if (entity.isRemoved) return@forEach
 			val (rawX, rawY) = rotate(pos.vectorTo(entity.position()), angle)
@@ -149,27 +162,58 @@ class PokefinderOverlay {
 			var dotY = rawY / RADAR_RANGE * RADAR_RADIUS
 			val distance = hypot(dotX, dotY)
 			val outside = distance > RADAR_RADIUS - 2
-			if (outside) {
-				dotX *= (RADAR_RADIUS - 2) / distance
-				dotY *= (RADAR_RADIUS - 2) / distance
+			val asModel = showModels && entity.pokemon.species !in brokenModels
+			val size = if (!asModel) {
+				DOT_SIZE
+			} else if (outside) {
+				MODEL_SIZE_OUTSIDE
+			} else {
+				MODEL_SIZE
+			}
+			val maxDistance = RADAR_RADIUS - (size + 1) / 2
+			if (distance > maxDistance) {
+				dotX *= maxDistance / distance
+				dotY *= maxDistance / distance
 			}
 			val color = when {
 				entity.pokemon.shiny -> SHINY
 				filtered -> PokefinderUi.ACCENT
 				else -> PokefinderUi.TEXT
 			}
-			val left = centerX + dotX.roundToInt() - DOT_SIZE / 2
-			val top = centerY + dotY.roundToInt() - DOT_SIZE / 2
-			guiGraphics.fill(left, top, left + DOT_SIZE, top + DOT_SIZE, if (outside) (color and 0x00FFFFFF) or (0x80 shl 24) else color)
-			if (entity == nearest) guiGraphics.renderOutline(left - 1, top - 1, DOT_SIZE + 2, DOT_SIZE + 2, PokefinderUi.TEXT)
+			val left = centerX + dotX.roundToInt() - size / 2
+			val top = centerY + dotY.roundToInt() - size / 2
+			if (asModel) {
+				renderModel(guiGraphics, entity, left + size / 2f, top + size / 2f, size * MODEL_SCALE_RATIO, delta)
+			} else {
+				guiGraphics.fill(left, top, left + size, top + size, if (outside) (color and 0x00FFFFFF) or (0x80 shl 24) else color)
+			}
+			if (entity == nearest) guiGraphics.renderOutline(left - 1, top - 1, size + 2, size + 2, if (asModel) color else PokefinderUi.TEXT)
 			if (showNames && !outside) {
-				PokefinderUi.text(guiGraphics, entity.pokemon.getDisplayName(), left + DOT_SIZE / 2f, top + DOT_SIZE + 1, PokefinderUi.TEXT, centered = true, scale = SMALL_TEXT_SCALE)
+				PokefinderUi.text(guiGraphics, entity.pokemon.getDisplayName(), left + size / 2f, top + size + 1, PokefinderUi.TEXT, centered = true, scale = SMALL_TEXT_SCALE)
 			}
 		}
 
 		guiGraphics.fill(centerX, centerY - 2, centerX + 1, centerY - 1, PokefinderUi.TEXT)
 		guiGraphics.fill(centerX - 1, centerY - 1, centerX + 2, centerY, PokefinderUi.TEXT)
 		guiGraphics.fill(centerX - 2, centerY, centerX + 3, centerY + 1, PokefinderUi.TEXT)
+	}
+
+	private fun renderModel(guiGraphics: GuiGraphics, entity: PokemonEntity, centerX: Float, centerY: Float, scale: Float, delta: Float) {
+		val species = entity.pokemon.species
+		try {
+			drawPokemon(
+				poseStack = guiGraphics.pose(),
+				pokemon = RenderablePokemon(species, entity.aspects),
+				x = centerX,
+				y = centerY - scale * MODEL_CENTER_RATIO,
+				delta = delta,
+				state = modelStates.getOrPut(entity) { FloatingState() },
+				scale = scale,
+			)
+		} catch (e: Exception) {
+			brokenModels += species
+			CobbleNav.LOGGER.error("Could not render {} on the PokéFinder radar", species.resourceIdentifier, e)
+		}
 	}
 
 	private fun renderInfo(guiGraphics: GuiGraphics, x: Int, y: Int, width: Int, panelBottom: Int, player: Player) {

@@ -146,20 +146,6 @@ class PokefinderScreen : PokenavScreen(PokenavOS(CobbleNav.version), true, true,
 		if (searchField.value.isEmpty() && !searchField.isFocused) {
 			PokefinderUi.text(guiGraphics, label("pokefinder.search"), searchField.x + 3, searchField.y + 3, PokefinderUi.MUTED, searchField.width - 6, scale = 0.8f)
 		}
-
-		val hint: Component = grid.hovered?.let { label("pokefinder.hint.species", it.nationalPokedexNumber, it.translatedName) }
-			?: traits.takeIf { traitsView.isMouseOver(mouseX.toDouble(), mouseY.toDouble()) }?.hint(mouseX, mouseY)
-			?: label("pokefinder.hint.remove").takeIf { trackingBar.isOverChip(mouseX, mouseY) }
-			?: label("pokefinder.any_filter")
-		PokefinderUi.text(
-			guiGraphics,
-			hint,
-			innerX + PADDING,
-			innerY + SCREEN_HEIGHT - 9,
-			PokefinderUi.MUTED,
-			SCREEN_WIDTH - 2 * PADDING - StatusBarWidget.WIDTH - 6,
-			scale = 0.8f,
-		)
 	}
 
 	private fun panel(guiGraphics: GuiGraphics, x: Int, y: Int, width: Int, height: Int) {
